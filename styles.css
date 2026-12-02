@@ -259,3 +259,8 @@ table.tiers tr.on td { font-weight: 700; color: var(--accent); }
   .kpi .v { font-size: 17px; }
   .detail .dr { grid-template-columns: 64px 1fr; }
 }
+
+/* ---------- v1.6.3：開發者名片（設定頁最下方） ---------- */
+.ver-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-right: 8px; }
+.ver-row .note-text { margin: 0; }
+.dev-card { width: 56px; height: 56px; flex: none; border-radius: 14px; object-fit: contain; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
