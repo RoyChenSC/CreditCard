@@ -14,7 +14,12 @@
 1. 用 node 讀 data.js：
    `node -e "eval(require('fs').readFileSync('data.js','utf8')+';console.log(JSON.stringify({DEFAULT_OFFERS,PROGRAMS,CARDS}))')"`
    然後依 sourceUrl 分組：status 為 verified 的優惠、PROGRAMS 的兩個項目、CARDS 的 foreignFeeSource。
-2. 每個不重複的 sourceUrl 用 WebFetch 讀一次，只讀官方網域（taishinbank.com.tw、cathaybk.com.tw、cathay-cube.com.tw、ctbcbank.com、esunbank.com.tw、metro.taipei、cpc.com.tw）。對該頁的每一筆優惠檢查：
+2. 每個不重複的 sourceUrl 讀一次，只讀官方網域（taishinbank.com.tw、cathaybk.com.tw、cathay-cube.com.tw、ctbcbank.com、esunbank.com.tw、metro.taipei、cpc.com.tw）。
+   **讀取方式（重要）**：優先用 `curl -sL -A "Mozilla/5.0" <網址> -o 檔名` 下載原始內容，再用 `grep` 找關鍵字（店名、回饋率、期間）核對；WebFetch 會先摘要，常漏掉注意事項裡的細節，只在 curl 讀不到時才用。以下頁面要用特定方式：
+   - **CUBE 權益方案通路清單**（sourceUrl 為 `.../cards/cube-list` 的優惠）：網頁本身是動態載入，改下載 `https://www.cathay-cube.com.tw/cathaybk/personal/product/credit-card/cards/cube-list.model.json`，各方案（玩數位、樂饗購、趣旅行、集精選、全支付）的通路都在裡面，例如 grep「ChatGPT」「全聯福利中心 實體門市」「台灣中油-直營站」「海外實體消費」「麥當勞」。
+   - **台新 Richart 活動頁**（`mkp.taishinbank.com.tw/TsCms/WebMarketing?id=...`）：下載 `https://mkp.taishinbank.com.tw/TsCms/marketing/expose/<同一個 id>/index.html`，注意事項（乘車碼、天天刷超商、活動期間）都在原始檔裡。
+   - **PDF**（例如中信不回饋交易項目）：curl 下載後用 `python3 -c "import pypdf;print(''.join(p.extract_text() for p in pypdf.PdfReader('檔名').pages))"` 轉文字；沒有 pypdf 先 `pip install pypdf`。仍無法解析才列入 `unreachable`。
+   對該頁的每一筆優惠檢查：
    - 回饋率（總、基本、加碼、各 Level）
    - 活動期間
    - 上限

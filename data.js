@@ -2,7 +2,7 @@
 // 2026-11-23 已逐筆對照官方頁面：status 'verified' 都附官方網址（sourceUrl）與確認日期（lastVerified）。
 // 官方未寫明的項目一律 'pending' 或回饋率 null（顯示「資料不足」，不當 0%）；totalRate 0 代表官方明列不回饋。
 
-const DATA_VERSION = '2026-12-02';
+const DATA_VERSION = '2026-12-03';
 const DATA_UPDATED = '2026-12-02T12:37:17Z';   // 晚於每月報告時間 → 該報告的變動視為已更新
 
 // 信用卡（foreignFeeSource：海外手續費的官方來源）
@@ -45,7 +45,7 @@ const CATEGORIES = [
   ] },
   { id: "transport", name: "交通", icon: "train-front", country: "TW", merchants: [
     {"id":"taipei-metro","name":"台北捷運","aliases":["北捷","捷運","mrt"],"defaultPaymentMethod":"taishin-pay-qr"},
-    {"id":"taipei-bus","name":"台北公車","aliases":["公車"],"defaultPaymentMethod":"taishin-pay-qr"},
+    {"id":"taipei-bus","name":"台北公車","aliases":["公車"],"defaultPaymentMethod":"easycard"},
     {"id":"thsr","name":"高鐵","aliases":["台灣高鐵","thsr"],"defaultPaymentMethod":"online"},
     {"id":"tra","name":"臺鐵","aliases":["台鐵","火車"],"defaultPaymentMethod":"online"},
     {"id":"cpc-direct","name":"中油直營站","aliases":["中油","加油","cpc"],"defaultPaymentMethod":"physical"},
@@ -103,8 +103,8 @@ const PAYMENTS = [
   {"id":"paypay","name":"PayPay（玉山Wallet）","isWallet":true,"cards":["esun-kumamon"]},
   {"id":"online","name":"線上刷卡","isWallet":false},
   {"id":"auto-debit","name":"信用卡自動扣繳","isWallet":false},
-  {"id":"easycard","name":"悠遊卡（非信用卡）","isWallet":false},
-  {"id":"jcard-balance","name":"捷利卡餘額（非信用卡）","isWallet":false},
+  {"id":"easycard","name":"悠遊卡（非信用卡）","isWallet":false,"notCard":true},
+  {"id":"jcard-balance","name":"捷利卡餘額（非信用卡）","isWallet":false,"notCard":true},
 ];
 
 // 回饋優惠

@@ -93,6 +93,7 @@ function checkOffer(o, card, ctx, S) {
   }
   const usePm = ctx.payment || ctx.merchant.defaultPaymentMethod || null;
   if (usePm && PAY[usePm] && PAY[usePm].cards && !PAY[usePm].cards.includes(card.id)) reasons.push(`${payName(usePm)} 不能綁這張卡`);
+  if (usePm && PAY[usePm] && PAY[usePm].notCard) reasons.push(`${payName(usePm)} 不是刷卡，沒有信用卡回饋`);
   if (o.paymentMethods.length) {
     const pm = usePm;
     const names = o.paymentMethods.map(payName).join('、');

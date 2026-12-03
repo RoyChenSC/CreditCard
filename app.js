@@ -1,6 +1,6 @@
 // 刷哪張：個人信用卡回饋查詢（純 HTML/CSS/JS PWA）
 // 資料：data.js（預設）→ 使用者修改存 localStorage；計算：engine.js；畫面：本檔
-const VERSION = '1.6.3';
+const VERSION = '1.6.4';
 const STORAGE_KEY = 'ccr-v1';
 const BACKUP_KEY = 'ccr-last-backup';
 
@@ -129,6 +129,9 @@ function renderSearch() {
     } else if (S().showRef && r.refBest) {
       right = `<span class="muted">參考 </span>${esc(r.refBest.card.shortName)}${rateHtml(r.refBest, false)}`;
       second = r.refBest.switchTo ? `需切到「${esc(r.refBest.switchTo)}」・待驗證` : '待驗證';
+    } else if (m.defaultPaymentMethod && PAY[m.defaultPaymentMethod] && PAY[m.defaultPaymentMethod].notCard) {
+      right = '<span class="muted">不用刷卡</span>';
+      second = `${esc(payName(m.defaultPaymentMethod))}，沒有信用卡回饋`;
     } else right = '<span class="muted">待確認</span>';
     const open = openMerchant === m.id;
     return `<div class="res">
