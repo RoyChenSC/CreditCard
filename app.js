@@ -1,6 +1,6 @@
 // 刷哪張：個人信用卡回饋查詢（純 HTML/CSS/JS PWA）
 // 資料：data.js（預設）→ 使用者修改存 localStorage；計算：engine.js；畫面：本檔
-const VERSION = '1.6.4';
+const VERSION = '1.6.5';
 const STORAGE_KEY = 'ccr-v1';
 const BACKUP_KEY = 'ccr-last-backup';
 
@@ -23,7 +23,31 @@ const blankSettings = () => ({
   soonDays: 30,       // 即將到期提醒
   staleDays: 30,      // 已驗證資料超過幾天沒確認 → 需重新確認（每月確認）
 });
-const blank = () => ({ settings: blankSettings(), offers: null, programs: null, ver: 2 });
+// v1.6.5 起：手機只存「確認日期」與「自己改過／新增的優惠」，其餘一律讀網站最新預設資料（data.js 更新會自動套用）
+//   confirms：{ 優惠id: 確認日 }；progConfirms：{ 方案key: 確認日 }；custom：{ id: 優惠 }；removed：刪除的預設優惠 id
+const blank = () => ({ settings: blankSettings(), confirms: {}, progConfirms: {}, custom: {}, removed: [], ver: 3 });
+const laterDay = (a, b) => (!a ? b : !b ? a : (a > b ? a : b));
+const sameOffer = (a, b) => JSON.stringify({ ...a, lastVerified: null }) === JSON.stringify({ ...b, lastVerified: null });
+
+/** 舊版「整份副本」轉成新格式：只取確認日期與預設沒有的優惠；跟預設不同的視為舊版預設，改用網站最新資料 */
+function absorbOffers(list) {
+  const def = new Map(DEFAULT_OFFERS.map((o) => [o.id, o]));
+  const confirms = {}, custom = {};
+  (list || []).forEach((o) => {
+    const d = def.get(o.id);
+    if (!d) { custom[o.id] = o; return; }
+    if (o.lastVerified && o.lastVerified > (d.lastVerified || '')) confirms[o.id] = o.lastVerified;
+  });
+  return { confirms, custom };
+}
+function absorbPrograms(programs) {
+  const out = {};
+  Object.entries(programs || {}).forEach(([k, p]) => {
+    const d = PROGRAMS_DEFAULT[k];
+    if (d && p && p.lastVerified && p.lastVerified > (d.lastVerified || '')) out[k] = p.lastVerified;
+  });
+  return out;
+}
 const PROGRAMS_DEFAULT = JSON.parse(JSON.stringify(PROGRAMS));
 
 /** 舊版設定轉成目前格式（本機資料與匯入的備份共用） */
@@ -39,25 +63,68 @@ function load() {
   try {
     const d = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (!d || typeof d !== 'object') return blank();
-    return { ...blank(), ...d, settings: migrateSettings(d.settings, d.ver), ver: 2 };
+    const out = { ...blank(), ...d, settings: migrateSettings(d.settings, d.ver), ver: 3 };
+    if (Array.isArray(d.offers) || d.programs) {
+      // v1.6.4 以前：整份副本 → 轉換（原始資料另存一份備查）
+      try { localStorage.setItem(STORAGE_KEY + '-legacy', JSON.stringify(d)); } catch (e) { /* 略過 */ }
+      const a = absorbOffers(d.offers);
+      out.confirms = { ...a.confirms, ...(d.confirms || {}) };
+      out.custom = { ...a.custom, ...(d.custom || {}) };
+      out.progConfirms = { ...absorbPrograms(d.programs), ...(d.progConfirms || {}) };
+      out.migrated = true;
+    }
+    delete out.offers; delete out.programs;
+    return out;
   } catch (e) { return blank(); }
 }
 function persist() {
+  offersCache = null;
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { toast('儲存失敗（空間不足？）'); }
 }
 function applyPrograms() {
-  const p = data.programs || PROGRAMS_DEFAULT;
-  Object.keys(PROGRAMS_DEFAULT).forEach((k) => { PROGRAMS[k] = JSON.parse(JSON.stringify(p[k] || PROGRAMS_DEFAULT[k])); });
+  const cf = data.progConfirms || {};
+  Object.keys(PROGRAMS_DEFAULT).forEach((k) => {
+    const p = JSON.parse(JSON.stringify(PROGRAMS_DEFAULT[k]));
+    p.lastVerified = laterDay(p.lastVerified, cf[k]);
+    PROGRAMS[k] = p;
+  });
 }
+let offersCache = null;
 let data = load();
 applyPrograms();
+const justMigrated = !!data.migrated;
+if (justMigrated) { delete data.migrated; persist(); }
 const S = () => data.settings;
-const offers = () => data.offers || DEFAULT_OFFERS;
-function saveOffers(list) { data.offers = list; persist(); }
+/** 目前使用的優惠＝網站預設（套用自訂與刪除）＋自己新增的，確認日期取較新的 */
+function offers() {
+  if (offersCache) return offersCache;
+  const c = data.custom || {}, cf = data.confirms || {}, rm = new Set(data.removed || []);
+  const ids = new Set(DEFAULT_OFFERS.map((o) => o.id));
+  const list = [...DEFAULT_OFFERS.filter((o) => !rm.has(o.id)).map((o) => c[o.id] || o), ...Object.values(c).filter((o) => !ids.has(o.id))];
+  offersCache = list.map((o) => (cf[o.id] && cf[o.id] !== laterDay(cf[o.id], o.lastVerified) ? o : cf[o.id] ? { ...o, lastVerified: cf[o.id] } : o));
+  return offersCache;
+}
+const customCount = () => Object.keys(data.custom || {}).length + (data.removed || []).length;
+function confirmOffers(ids, day) {
+  ids.forEach((id) => { data.confirms[id] = laterDay(data.confirms[id], day); });
+  persist();
+}
+/** 儲存編輯：跟網站預設一樣（只差確認日）→ 只記確認日；否則存成自訂 */
+function setOffer(o) {
+  const d = DEFAULT_OFFERS.find((x) => x.id === o.id);
+  if (d && sameOffer(o, d)) { delete data.custom[o.id]; if (o.lastVerified) data.confirms[o.id] = laterDay(data.confirms[o.id], o.lastVerified); }
+  else data.custom[o.id] = o;
+  data.removed = (data.removed || []).filter((x) => x !== o.id);
+  persist();
+}
+function removeOffer(id) {
+  delete data.custom[id];
+  if (DEFAULT_OFFERS.some((x) => x.id === id) && !data.removed.includes(id)) data.removed.push(id);
+  persist();
+}
 function saveProgram(key, patch) {
-  const p = data.programs || JSON.parse(JSON.stringify(PROGRAMS_DEFAULT));
-  p[key] = { ...p[key], ...patch };
-  data.programs = p; applyPrograms(); persist();
+  if (patch.lastVerified) data.progConfirms[key] = laterDay(data.progConfirms[key], patch.lastVerified);
+  applyPrograms(); persist();
 }
 
 let toastTimer;
@@ -353,8 +420,7 @@ function confirmFromReport() {
   const ids = reportConfirmable();
   if (!ids.length) return;
   const day = report.checkedAt.slice(0, 10);
-  const set = new Set(ids);
-  saveOffers(offers().map((o) => (set.has(o.id) ? { ...o, lastVerified: day } : o)));
+  confirmOffers(ids.filter((id) => !id.startsWith('prog:')), day);
   ids.filter((id) => id.startsWith('prog:')).forEach((id) => saveProgram(id.slice(5), { lastVerified: day }));
   toast(`已確認 ${ids.length} 筆`); renderData();
 }
@@ -395,7 +461,7 @@ function confirmOk(id) {
     const o = offers().find((x) => x.id === id);
     if (!o) return;
     if (!o.sourceUrl) { toast('請先填官方網址'); openEditor(o.id); return; }
-    saveOffers(offers().map((x) => (x.id === id ? { ...x, lastVerified: today } : x)));
+    confirmOffers([id], today);
   }
   toast('已確認'); renderData();
 }
@@ -502,7 +568,7 @@ function openEditor(id) {
     else if (e.target.closest('[data-today]')) o.lastVerified = todayKey();
     else if (e.target.closest('[data-del]')) {
       if (!confirm('刪除這筆？（建議改成「已失效」保留紀錄）')) return;
-      saveOffers(offers().filter((x) => x.id !== o.id)); closeSheet(); toast('已刪除'); renderCurrent(); return;
+      removeOffer(o.id); closeSheet(); toast('已刪除'); renderCurrent(); return;
     } else return;
     rerenderEditor();
   }, (e) => {
@@ -533,7 +599,7 @@ function saveEditor() {
   const errs = validateOffer(o);
   if (ed.isNew && offers().some((x) => x.id === o.id)) errs.push('ID 重複');
   if (errs.length) { rerenderEditor(errs); $('.sheet').scrollTop = 0; return; }
-  saveOffers(ed.isNew ? [...offers(), o] : offers().map((x) => (x.id === o.id ? o : x)));
+  setOffer(o);
   closeSheet(); toast('已儲存'); renderCurrent();
 }
 
@@ -571,7 +637,7 @@ function renderSettings() {
     : '<div class="empty">沒有需要登錄的活動</div>';
   let last = 0; try { last = Number(localStorage.getItem(BACKUP_KEY)) || 0; } catch (e) { /* 略過 */ }
   $('#backupInfo').textContent = last ? `上次備份 ${keyOf(new Date(last))}` : '還沒備份過';
-  $('#verLine').textContent = `版本 ${VERSION} · 預設資料 ${DATA_VERSION}${data.offers ? ' · 使用自訂資料' : ''}`;
+  $('#verLine').textContent = `版本 ${VERSION} · 預設資料 ${DATA_VERSION}${customCount() ? ` · 自訂 ${customCount()} 筆` : ''}`;
 }
 $('#view-settings').addEventListener('click', (e) => {
   const s = S(), t = e.target.closest('button'); if (!t || !t.closest('#cardSettings, #prefs, #regList')) return;
@@ -619,16 +685,22 @@ $('#importFile').addEventListener('change', async (e) => {
     if (!Array.isArray(list)) throw new Error('格式錯誤');
     const errs = list.flatMap((o, i) => validateOffer(o).map((x) => `第 ${i + 1} 筆：${x}`));
     if (errs.length) { alert(`檔案有 ${errs.length} 個問題，未匯入：\n${errs.slice(0, 8).join('\n')}`); return; }
-    if (!confirm(`用備份的 ${list.length} 筆優惠${d.settings ? '與設定' : ''}取代目前資料？`)) return;
-    data.offers = list;
+    if (!confirm(`用備份的確認日期、自訂優惠${d.settings ? '與設定' : ''}取代目前資料？（其他優惠一律用網站最新資料）`)) return;
+    if (d.custom) {
+      // 新格式：確認日期＋自訂優惠
+      data.custom = d.custom; data.confirms = d.confirms || {}; data.removed = d.removed || []; data.progConfirms = d.progConfirms || {};
+    } else {
+      // 舊格式（整份副本）：只取確認日期與預設沒有的優惠
+      const a = absorbOffers(list);
+      data.custom = a.custom; data.confirms = a.confirms; data.removed = []; data.progConfirms = absorbPrograms(d.programs);
+    }
     if (d.settings) data.settings = migrateSettings(d.settings, d.ver);
-    if (d.programs) data.programs = d.programs;
     applyPrograms(); persist(); renderCurrent(); toast('已匯入');
   } catch (err) { toast('無法讀取這個檔案'); }
 });
 $('#btnReset').addEventListener('click', () => {
-  if (!confirm('優惠資料還原成預設？你修改過的優惠會消失（設定保留）。建議先匯出備份。')) return;
-  data.offers = null; data.programs = null; applyPrograms(); persist(); renderCurrent(); toast('已還原');
+  if (!confirm('優惠資料還原成預設？你修改、新增或刪除的優惠會消失（確認日期與設定保留）。建議先匯出備份。')) return;
+  data.custom = {}; data.removed = []; applyPrograms(); persist(); renderCurrent(); toast('已還原');
 });
 
 /* ================= 面板 ================= */
@@ -715,6 +787,7 @@ function initInstallGuide() {
 
 renderSearch();
 loadReport();
+if (justMigrated) toast('已改用網站最新資料，確認日期已保留');
 initInstallGuide();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
