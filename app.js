@@ -1,6 +1,6 @@
 // 刷哪張：個人信用卡回饋查詢（純 HTML/CSS/JS PWA）
 // 資料：data.js（預設）→ 使用者修改存 localStorage；計算：engine.js；畫面：本檔
-const VERSION = '1.6.6';
+const VERSION = '1.6.7';
 const STORAGE_KEY = 'ccr-v1';
 const BACKUP_KEY = 'ccr-last-backup';
 
@@ -387,6 +387,15 @@ async function loadReport() {
 const reportHandled = () => !!(report && typeof DATA_UPDATED !== 'undefined' && report.checkedAt <= DATA_UPDATED);
 /** 報告附的官方原文佐證（v1.6.6 起沒有原文的不採用） */
 const evidenceOf = (id) => { const e = report && report.evidence && report.evidence[id]; return typeof e === 'string' && e.trim().length >= 4 ? e.trim() : ''; };
+/** 原文要包含該筆的總回饋率或加碼回饋率（例如 3.3%、加碼6%；全形％、空白也接受）；0% 項目不檢查 */
+function evidenceHasRate(o, ev) {
+  if (!o.totalRate) return true;
+  const t = ev.replace(/[！-～]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '');
+  return [o.totalRate, o.bonusRate].filter((x) => x > 0).some((x) => {
+    const r = String(x).replace('.', '\\.');
+    return new RegExp(`(?<![\\d.])${r}${Number.isInteger(x) ? '(?:\\.0)?' : ''}%`).test(t);
+  });
+}
 /** 報告中「官方頁面與目前資料一致」且附官方原文、目前仍是已驗證、確認日期比報告舊的項目 */
 function reportConfirmable() {
   if (!report || !Array.isArray(report.confirmedIds)) return [];
@@ -395,7 +404,7 @@ function reportConfirmable() {
     if (!evidenceOf(id)) return false;
     if (id.startsWith('prog:')) { const p = PROGRAMS[id.slice(5)]; return p && p.status === 'verified' && (p.lastVerified || '') < day; }
     const o = offers().find((x) => x.id === id);
-    return o && effStatus(o) === 'verified' && (o.lastVerified || '') < day;
+    return o && effStatus(o) === 'verified' && (o.lastVerified || '') < day && evidenceHasRate(o, evidenceOf(id));
   });
 }
 function reportHtml() {
@@ -404,7 +413,7 @@ function reportHtml() {
   const age = daysBetween(day, todayKey());
   const changes = report.changes || [], fails = report.unreachable || [];
   const can = reportConfirmable();
-  const noEv = (report.confirmedIds || []).filter((id) => !evidenceOf(id));
+  const noEv = (report.confirmedIds || []).filter((id) => { if (!evidenceOf(id)) return true; const o = offers().find((x) => x.id === id); return !!o && !evidenceHasRate(o, evidenceOf(id)); });
   const itemTitle = (id) => (id.startsWith('prog:') ? (PROGRAMS[id.slice(5)] || {}).name : (offers().find((o) => o.id === id) || {}).title) || id;
   const list = changes.map((c) => {
     const card = CARD[c.cardId];
@@ -418,7 +427,7 @@ function reportHtml() {
       : (report.confirmedIds || []).length ? '<div class="cl-sub">讀到的官方頁面和目前資料一致 ✓</div>' : '<div class="warn-box" style="margin:0">這次沒有讀到官方頁面，無法比對，請手動確認</div>'}
     ${fails.length ? `<details class="hint"><summary>讀不到 ${fails.length} 個頁面（請手動確認）</summary>${fails.map((f) => `<div>・${esc(f)}</div>`).join('')}</details>` : ''}
     ${report.summary ? `<div class="hint">${esc(report.summary)}</div>` : ''}
-    ${noEv.length ? `<div class="hint">${noEv.length} 筆沒有附官方原文，不列入一鍵確認</div>` : ''}
+    ${noEv.length ? `<div class="hint">${noEv.length} 筆沒有附官方原文（或原文沒有該回饋率），不列入一鍵確認</div>` : ''}
     ${can.length ? `<details class="hint"><summary>官方原文佐證（${can.length} 筆）</summary>${can.map((id) => `<div>・<b>${esc(itemTitle(id))}</b>：「${esc(evidenceOf(id))}」</div>`).join('')}</details>` : ''}
     ${can.length ? `<button class="btn" style="width:100%;margin-top:10px" data-okall="1">✓ 依報告確認 ${can.length} 筆沒變動的優惠</button>` : ''}
     <div style="height:14px"></div>`;

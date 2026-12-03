@@ -14,10 +14,12 @@
 1. **跑固定比對清單**（不要自己決定要查什麼）：
    `node check_list.js run /tmp/check-out`
    程式會從 data.js 列出每筆已驗證優惠、北捷／捷利卡（`prog:`）、各卡海外手續費（`fee:`）要找的關鍵字（回饋率、到期日含民國年、店名、上限），自動下載官方頁面（CUBE 動態頁改讀 `.model.json`、台新活動頁改讀 `expose/<id>/index.html`、PDF 用 pypdf）並逐項搜尋。
-   結果在 `/tmp/check-out/result.json`：每項有 `allFound`、`found`（每個關鍵字的官方原文 `quote`；店名另有 `rateNearby`／`nearQuote`＝店名附近 200 字內出現同樣回饋率的那段原文）、`missing`；每頁的純文字在 `/tmp/check-out/pageNN.txt`。
+   結果在 `/tmp/check-out/result.json`：每項有 `allFound`、`strong`（有可靠原文）、`suggestedEvidence`（程式挑好的原文）、`found`（每個關鍵字的官方原文 `quote`；店名另有 `rateNearby`／`nearQuote`＝店名附近 200 字內出現同樣回饋率的那段原文）、`missing`；每頁的純文字在 `/tmp/check-out/pageNN.txt`。
    程式失敗（例如沒有 pypdf）先 `pip install pypdf` 再跑；仍失敗才改用 `curl -sL -A "Mozilla/5.0"` 手動下載。
 2. **逐項判斷，每一筆「一致」都要有官方原文佐證**：
-   - `allFound` 為 true：看 `quote`／`nearQuote` 的上下文，確認回饋率真的是講這個方案／通路／Level（同一頁常有很多個 3%）。確認無誤 → 放進 `confirmedIds`，並在 `evidence` 寫該筆的官方原文短句（直接從 quote／nearQuote 複製，30～120 字，必須包含回饋率；有通路的要包含店名）。
+   - `allFound` 且 `strong` 為 true：看 `suggestedEvidence` 的上下文，確認回饋率真的是講這個方案／通路／Level。確認無誤 → 放進 `confirmedIds`，`evidence` **直接複製 `suggestedEvidence`**（不要改用其他 quote；同一頁常有很多個 3%，只有 suggestedEvidence 是店名和回饋率同時出現的那段）。
+   - `allFound` 為 true 但 `strong` 為 false（常見於 Level 1 的回饋率和店名分開寫）：在 `pageNN.txt` 找一段**同時包含該筆回饋率和（店名或方案名稱／Level）**的原文，例如「Level1 … 2%」；找到才確認，找不到就不確認並寫進 summary。
+   - `evidence` 必須包含該筆的總回饋率或加碼回饋率（例如 3.3%、加碼6%），0% 的不回饋項目則要包含店名；App 會檢查，不符合的不採用。
    - `allFound` 為 false：打開對應的 `pageNN.txt` 用 grep 找相近說法（例如店名寫法不同、期間寫「年底」）。
      - 官方寫的和資料一樣 → 一樣放進 `confirmedIds` 並附 `evidence` 原文。
      - 官方寫的不一樣 → 放進 `changes`。

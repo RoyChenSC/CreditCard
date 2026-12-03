@@ -142,13 +142,21 @@ async function check(urls, outDir) {
         }
         found.push(f);
       });
-      results.push({ id: it.id, title: it.title, url, file: `${tag}.txt`, fetched: true, allFound: missing.length === 0, found, missing });
+      // 建議原文：有店名 → 用「店名附近有同樣回饋率」那段；沒有店名 → 用回饋率那段
+      const ms = found.filter((f) => 'rateNearby' in f), hasMerchant = it.keys.some((k) => k.type === 'merchant');
+      let strong = false, suggestedEvidence = '';
+      if (hasMerchant && rate) { const n = ms.find((f) => f.rateNearby); strong = !!n; suggestedEvidence = n ? n.nearQuote : ''; }
+      else if (hasMerchant) { const f = found.find((x) => x.what.startsWith('通路')); strong = !!f && missing.length === 0; suggestedEvidence = f ? f.quote : ''; }
+      else { const f = found[0]; strong = !!f && missing.length === 0; suggestedEvidence = f ? f.quote : ''; }
+      results.push({ id: it.id, title: it.title, url, file: `${tag}.txt`, fetched: true, allFound: missing.length === 0, strong, suggestedEvidence, found, missing });
     });
   }
   const out = { checkedAt: new Date().toISOString(), pages, results };
   fs.writeFileSync(path.join(outDir, 'result.json'), JSON.stringify(out, null, 2));
   const ok = results.filter((r) => r.allFound).length;
-  console.log(`頁面 ${pages.filter((p) => p.ok).length}/${pages.length} 讀取成功；${results.length} 項中 ${ok} 項關鍵字全部找到`);
+  const st = results.filter((r) => r.allFound && r.strong).length;
+  console.log(`頁面 ${pages.filter((p) => p.ok).length}/${pages.length} 讀取成功；${results.length} 項中 ${ok} 項關鍵字全部找到，其中 ${st} 項有可靠原文（strong）`);
+  results.filter((r) => r.allFound && !r.strong).forEach((r) => console.log(`  ${r.id}：關鍵字都有，但店名附近沒有同樣回饋率，需人工找原文`));
   pages.filter((p) => !p.ok).forEach((p) => console.log(`  讀不到：${p.url}（${p.error}）`));
   results.filter((r) => !r.allFound && r.fetched).forEach((r) => console.log(`  ${r.id}：找不到 ${r.missing.join('、')}`));
   console.log(`詳細結果：${path.join(outDir, 'result.json')}`);
