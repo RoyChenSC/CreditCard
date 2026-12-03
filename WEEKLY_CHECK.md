@@ -10,40 +10,35 @@
   - 商店 id 與名稱的對照在 `CATEGORIES`
 - 四張卡：台新 Richart、國泰 CUBE、中信 ALL ME、玉山熊本熊（日圓雙幣卡）。
 
-## 步驟（為了省額度：先快速比對，有差異才細看）
-1. 用 node 讀 data.js：
-   `node -e "eval(require('fs').readFileSync('data.js','utf8')+';console.log(JSON.stringify({DEFAULT_OFFERS,PROGRAMS,CARDS}))')"`
-   然後依 sourceUrl 分組：status 為 verified 的優惠、PROGRAMS 的兩個項目、CARDS 的 foreignFeeSource。
-2. 每個不重複的 sourceUrl 讀一次，只讀官方網域（taishinbank.com.tw、cathaybk.com.tw、cathay-cube.com.tw、ctbcbank.com、esunbank.com.tw、metro.taipei、cpc.com.tw）。
-   **讀取方式（重要）**：優先用 `curl -sL -A "Mozilla/5.0" <網址> -o 檔名` 下載原始內容，再用 `grep` 找關鍵字（店名、回饋率、期間）核對；WebFetch 會先摘要，常漏掉注意事項裡的細節，只在 curl 讀不到時才用。以下頁面要用特定方式：
-   - **CUBE 權益方案通路清單**（sourceUrl 為 `.../cards/cube-list` 的優惠）：網頁本身是動態載入，改下載 `https://www.cathay-cube.com.tw/cathaybk/personal/product/credit-card/cards/cube-list.model.json`，各方案（玩數位、樂饗購、趣旅行、集精選、全支付）的通路都在裡面，例如 grep「ChatGPT」「全聯福利中心 實體門市」「台灣中油-直營站」「海外實體消費」「麥當勞」。
-   - **台新 Richart 活動頁**（`mkp.taishinbank.com.tw/TsCms/WebMarketing?id=...`）：下載 `https://mkp.taishinbank.com.tw/TsCms/marketing/expose/<同一個 id>/index.html`，注意事項（乘車碼、天天刷超商、活動期間）都在原始檔裡。
-   - **PDF**（例如中信不回饋交易項目）：curl 下載後用 `python3 -c "import pypdf;print(''.join(p.extract_text() for p in pypdf.PdfReader('檔名').pages))"` 轉文字；沒有 pypdf 先 `pip install pypdf`。仍無法解析才列入 `unreachable`。
-   對該頁的每一筆優惠檢查：
-   - 回饋率（總、基本、加碼、各 Level）
-   - 活動期間
-   - 上限
-   - 是否需要登錄
-   - 指定通路是否仍包含該優惠的商店
-   - 付款方式限制
-   - 海外手續費是否仍為 1.5%
-   - 北捷常客級距與 QR 乘車碼資格
-   - 捷利卡每公升折扣與儲值紅利
-3. 判斷：
-   - 頁面內容和資料一致 → 把優惠 id 放進 `confirmedIds`（PROGRAMS 用 `prog:taipeiMetro`、`prog:cpcJcard`）。
-   - 不一致 → 放進 `changes`。
-   - 頁面讀不到、內容空白或是動態載入 → 放進 `unreachable`，該頁的優惠都不要放進 `confirmedIds`。
-4. status 為 pending 的優惠：如果官方頁面現在明確寫出缺少的資訊，放進 `changes`，note 寫「可改為已驗證」。目前待驗證的例子：
+## 步驟（準確優先：固定比對清單 → 原文佐證 → 有變動再讀一次）
+1. **跑固定比對清單**（不要自己決定要查什麼）：
+   `node check_list.js run /tmp/check-out`
+   程式會從 data.js 列出每筆已驗證優惠、北捷／捷利卡（`prog:`）、各卡海外手續費（`fee:`）要找的關鍵字（回饋率、到期日含民國年、店名、上限），自動下載官方頁面（CUBE 動態頁改讀 `.model.json`、台新活動頁改讀 `expose/<id>/index.html`、PDF 用 pypdf）並逐項搜尋。
+   結果在 `/tmp/check-out/result.json`：每項有 `allFound`、`found`（每個關鍵字的官方原文 `quote`；店名另有 `rateNearby`／`nearQuote`＝店名附近 200 字內出現同樣回饋率的那段原文）、`missing`；每頁的純文字在 `/tmp/check-out/pageNN.txt`。
+   程式失敗（例如沒有 pypdf）先 `pip install pypdf` 再跑；仍失敗才改用 `curl -sL -A "Mozilla/5.0"` 手動下載。
+2. **逐項判斷，每一筆「一致」都要有官方原文佐證**：
+   - `allFound` 為 true：看 `quote`／`nearQuote` 的上下文，確認回饋率真的是講這個方案／通路／Level（同一頁常有很多個 3%）。確認無誤 → 放進 `confirmedIds`，並在 `evidence` 寫該筆的官方原文短句（直接從 quote／nearQuote 複製，30～120 字，必須包含回饋率；有通路的要包含店名）。
+   - `allFound` 為 false：打開對應的 `pageNN.txt` 用 grep 找相近說法（例如店名寫法不同、期間寫「年底」）。
+     - 官方寫的和資料一樣 → 一樣放進 `confirmedIds` 並附 `evidence` 原文。
+     - 官方寫的不一樣 → 放進 `changes`。
+     - 找不到相關文字 → **不要**放進 `confirmedIds`，在 summary 列出「找不到佐證」的 id。
+   - 頁面讀不到（`pages[].ok` 為 false）→ 放進 `unreachable`，該頁的項目都不確認。
+   - **沒有 evidence 原文的 id 不可以放進 confirmedIds**（App 只會採用有原文的項目）。`fee:` 開頭的項目只寫在 summary，不放進 confirmedIds。
+   - 還要對照注意事項檢查：是否需要登錄、付款方式限制、北捷常客級距與 QR 乘車碼資格、捷利卡儲值紅利。
+3. **有變動時重讀一次**：每一項準備放進 `changes` 的，都要跑
+   `node check_list.js recheck <sourceUrl> /tmp/recheck`
+   重新下載該頁，在新的 pageNN.txt 再找一次官方原文。兩次讀到的一致才算變動，`changes` 那筆加上 `"rechecked": true`，`evidence` 寫官方原文短句；兩次不一致或第二次讀不到 → 不列為變動，寫在 summary 說明。
+4. status 為 pending 的優惠：如果官方頁面現在明確寫出缺少的資訊，放進 `changes`，note 寫「可改為已驗證」（同樣要原文與重讀）。目前待驗證的例子：
    - 捷利卡儲值的刷卡回饋（Richart）
    - 熊本熊卡日本以外的海外消費回饋率
-5. 每張卡用 WebSearch 搜一次（限官方網域），看有沒有新的權益方案或活動（例如 2027 年新權益）。有的話放進 `changes`，field 寫「新方案／新活動」。
+5. 每張卡用 WebSearch 搜一次（限官方網域），看有沒有新的權益方案或活動（例如 2027 年新權益）。有的話讀官方頁面取得原文後放進 `changes`，field 寫「新方案／新活動」。
 6. 不可以猜測。官方頁面沒寫清楚的，不要當成變動，也不要當成確認，寫進 summary 說明。
 
 ## 輸出 report.json（UTF-8）
 ```json
 {
   "checkedAt": "ISO 8601 UTC 時間",
-  "summary": "一兩句話：檢查了幾個頁面、幾筆一致、幾項變動；另列 14 天內到期的優惠",
+  "summary": "一兩句話：檢查了幾個頁面、幾筆一致（有原文佐證）、幾項變動、哪些找不到佐證；另列 14 天內到期的優惠",
   "changes": [
     {
       "cardId": "taishin-richart",
@@ -53,11 +48,14 @@
       "old": "目前資料的值",
       "new": "官方頁面的值",
       "sourceUrl": "官方網址",
-      "note": "簡短說明，附官方原文短句"
+      "evidence": "官方原文短句",
+      "rechecked": true,
+      "note": "簡短說明"
     }
   ],
   "unreachable": ["讀不到的頁面或項目名稱"],
-  "confirmedIds": ["和官方一致的優惠 id"]
+  "confirmedIds": ["和官方一致、且 evidence 有原文的 id"],
+  "evidence": { "rt-big-l2": "官方原文短句（含回饋率與店名）" }
 }
 ```
 
