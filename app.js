@@ -1,6 +1,6 @@
 // 刷哪張：個人信用卡回饋查詢（純 HTML/CSS/JS PWA）
 // 資料：data.js（預設）→ 使用者修改存 localStorage；計算：engine.js；畫面：本檔
-const VERSION = '1.7.0';
+const VERSION = '1.7.1';
 const STORAGE_KEY = 'ccr-v1';
 const BACKUP_KEY = 'ccr-last-backup';
 
@@ -210,12 +210,30 @@ function renderSearch() {
     </div>`;
   }).join('');
 }
+/** 建議付款方式：優惠有指定就寫指定的；沒指定 → 網購寫「線上刷卡或 Apple Pay」、實體寫「實體刷卡或 Apple／Google Pay」；0% 不寫 */
+const PAY_SHORT = { physical: '實體刷卡', online: '線上刷卡', 'apple-pay': 'Apple Pay', 'google-pay': 'Google Pay' };
+function payAdvice(o, m) {
+  if (o.totalRate === 0) return '';
+  const allowed = o.paymentMethods || [];
+  if (allowed.some((p) => !PAY_SHORT[p])) {
+    // 指定行動支付：店家預設的付款方式在指定範圍內就只寫它（例如超商官方只寫台新 Pay）
+    const w = allowed.includes(m.defaultPaymentMethod) ? [m.defaultPaymentMethod] : allowed.filter((p) => !PAY_SHORT[p]);
+    return `付款：${w.map(payName).join('、')}`;
+  }
+  const online = m.defaultPaymentMethod === 'online';
+  const pick = (online ? ['online', 'apple-pay'] : ['physical', 'apple-pay', 'google-pay']).filter((p) => !allowed.length || allowed.includes(p));
+  const list = pick.length ? pick : allowed;
+  const names = list.map((p) => PAY_SHORT[p]);
+  const s = names.join('、').replace('Apple Pay、Google Pay', 'Apple／Google Pay');
+  return `付款：${s.replace(/、(?=[^、]*$)/, '或 ')}`;
+}
 function merchantBody(r) {
   const lines = r.list.map((a) => {
     const ev = a.formal || a.reference;
     const o = ev.offer;
     if (!o) return `<div class="cardline"><div class="cl-top">${cdot(a.card)}<span class="grow">${esc(a.card.shortName)}</span><span class="muted">資料不足</span></div></div>`;
-    const sub = [esc(o.title), describeCap(o.rewardCap), o.endDate ? `到 ${shortDate(o.endDate)}` : ''].filter(Boolean).join(' · ');
+    const pay = payAdvice(o, r.merchant);
+    const sub = [esc(o.title), describeCap(o.rewardCap), o.endDate ? `到 ${shortDate(o.endDate)}` : ''].filter(Boolean).join(' · ') + (pay ? `<br>${esc(pay)}` : '');
     const warn = [...ev.missing, ...(ev.hint ? [ev.hint] : [])].length ? `<br><span class="warn">${esc([...ev.missing, ...(ev.hint ? [ev.hint] : [])].join('、'))}</span>` : '';
     return `<div class="cardline">
       <div class="cl-top">${cdot(a.card)}<span class="grow">${esc(a.card.shortName)}</span>
