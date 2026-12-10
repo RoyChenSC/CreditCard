@@ -1,6 +1,6 @@
 // 刷哪張：個人信用卡回饋查詢（純 HTML/CSS/JS PWA）
 // 資料：data.js（預設）→ 使用者修改存 localStorage；計算：engine.js；畫面：本檔
-const VERSION = '1.7.1';
+const VERSION = '1.7.2';
 const STORAGE_KEY = 'ccr-v1';
 const BACKUP_KEY = 'ccr-last-backup';
 
@@ -215,7 +215,8 @@ const PAY_SHORT = { physical: '實體刷卡', online: '線上刷卡', 'apple-pay
 function payAdvice(o, m) {
   if (o.totalRate === 0) return '';
   const allowed = o.paymentMethods || [];
-  if (allowed.some((p) => !PAY_SHORT[p])) {
+  // 只限行動支付（不能直接刷卡）才寫支付名稱；能直接刷卡的照「刷卡或 Apple Pay」建議
+  if (allowed.length && !allowed.some((p) => p === 'physical' || p === 'online')) {
     // 指定行動支付：店家預設的付款方式在指定範圍內就只寫它（例如超商官方只寫台新 Pay）
     const w = allowed.includes(m.defaultPaymentMethod) ? [m.defaultPaymentMethod] : allowed.filter((p) => !PAY_SHORT[p]);
     return `付款：${w.map(payName).join('、')}`;
