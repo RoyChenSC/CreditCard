@@ -99,6 +99,9 @@ function checkOffer(o, card, ctx, S) {
     const names = o.paymentMethods.map(payName).join('、');
     if (!pm) missing.push(`需用 ${names} 付款`);
     else if (!o.paymentMethods.includes(pm)) reasons.push(`限 ${names} 付款`);
+  } else if (usePm && PAY[usePm] && PAY[usePm].isWallet && !PAY[usePm].sameAsCard && (o.totalRate === null || o.totalRate > 0)) {
+    // 優惠沒限定付款方式，但用行動支付綁卡付款：官方沒寫明是否有回饋，不當成確定
+    missing.push(`官方未載明用 ${payName(usePm)} 付款是否有此回饋`);
   }
   if (o.conditions && o.conditions.requiresAutoDebit && !autoDebitOf(S, card.id)) reasons.push('需設定該行帳戶自動扣繳卡費');
   if (o.conditions && o.conditions.requiresNoAutoDebit && autoDebitOf(S, card.id)) reasons.push('已設定自動扣繳，改適用 Level 2');
@@ -131,7 +134,14 @@ function assess(card, offers, ctx, S) {
   const formalTop = ok.find((x) => effStatus(x.o, today) === 'verified' && !isStale(x.o, S, today) && offerRate(x.o) !== null && x.c.missing.length === 0);
   const refTop = ok.find((x) => offerRate(x.o) !== null) || ok[0] || null;
   // 已驗證的最佳之外，另有回饋率更高的待驗證優惠 → 提示（不影響正式推薦）
-  const betterPending = (chosen) => { const r = chosen ? offerRate(chosen.o) : null; const x = chosen && ok.find((y) => y !== chosen && offerRate(y.o) !== null && offerRate(y.o) > r); return x ? `另有待驗證：${x.o.title} ${fmtRate(offerRate(x.o))}` : null; };
+  const betterPending = (chosen) => {
+    const r = chosen ? offerRate(chosen.o) : null;
+    const x = chosen && ok.find((y) => y !== chosen && offerRate(y.o) !== null && offerRate(y.o) > r);
+    if (!x) return null;
+    // 已驗證但有未確認條件（例如官方未載明此支付）→ 寫出原因，不說成待驗證
+    if (effStatus(x.o, today) === 'verified' && x.c.missing.length) return `另有未確認：${x.o.title} ${fmtRate(offerRate(x.o))}（${x.c.missing[0]}）`;
+    return `另有待驗證：${x.o.title} ${fmtRate(offerRate(x.o))}`;
+  };
   const withHint = (ev, chosen) => (ev ? { ...ev, hint: betterPending(chosen) } : ev);
   return {
     card,
@@ -228,7 +238,10 @@ function calcAll(m, amount, offers, S, opt) {
     const done = a.eligible.map((ev) => calcEval(ev, amount, opt.country, S)).sort(byNet);
     const pick = done.find((r) => r.formal) || done.find((r) => r.net !== null) || calcEval(a.reference, amount, opt.country, S);
     const better = pick.formal && done.find((r) => !r.formal && r.net !== null && r.net > pick.net);
-    if (better) pick.hint = `另有待驗證：${better.offer.title}（${fmtMoney(better.net, 1)} 元）`;
+    if (better) {
+      const why = better.status === 'verified' && better.missing.length ? better.missing.find((x) => x.startsWith('官方未載明')) : null;
+      pick.hint = why ? `另有未確認：${better.offer.title}（${fmtMoney(better.net, 1)} 元；${why}）` : `另有待驗證：${better.offer.title}（${fmtMoney(better.net, 1)} 元）`;
+    }
     return { ...pick, ineligible: a.ineligible };
   }).sort(byNet);
   const formal = results.filter((r) => r.formal);
