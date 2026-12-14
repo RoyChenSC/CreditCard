@@ -17,8 +17,9 @@ const src = fs.readFileSync(path.join(__dirname, 'data.js'), 'utf8');
 const D = new Function(`${src}; return { DEFAULT_OFFERS, PROGRAMS, CARDS, CATEGORIES };`)();
 
 /* ---------- 關鍵字 ---------- */
-const MERCHANT = {};
+const MERCHANT = {}, VIA = {};
 D.CATEGORIES.forEach((c) => c.merchants.forEach((m) => {
+  if (m.via) VIA[m.id] = m.via; // 以「一般餐廳」等類別適用、官方頁不會列店名 → 改比對該類別
   const first = m.name.split(/\s+/)[0]; // 「ChatGPT 訂閱」也接受「ChatGPT」
   MERCHANT[m.id] = [...new Set([m.name, ...(first.length >= 3 ? [first] : []), ...(m.aliases || [])])];
 }));
@@ -47,7 +48,7 @@ function keysOfOffer(o) {
   const k = [];
   if (o.totalRate) k.push({ type: 'rate', what: `回饋率 ${o.totalRate}%`, re: rx.pct(o.totalRate) });
   if (o.endDate) k.push({ what: `到期日 ${o.endDate}`, re: rx.any(dateAlts(o.endDate)) });
-  (o.merchantIds || []).forEach((id) => { if (MERCHANT[id]) k.push({ type: 'merchant', what: `通路 ${MERCHANT[id][0]}`, re: rx.any(MERCHANT[id]) }); });
+  [...new Set((o.merchantIds || []).map((id) => VIA[id] || id))].forEach((id) => { if (MERCHANT[id]) k.push({ type: 'merchant', what: `通路 ${MERCHANT[id][0]}`, re: rx.any(MERCHANT[id]) }); });
   if (o.rewardCap && o.rewardCap.amount) k.push({ what: `上限 ${o.rewardCap.amount}`, re: rx.num(o.rewardCap.amount) });
   return k;
 }
