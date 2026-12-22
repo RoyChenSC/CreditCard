@@ -3,7 +3,7 @@
 // 官方未寫明的項目一律 'pending' 或回饋率 null（顯示「資料不足」，不當 0%）；totalRate 0 代表官方明列不回饋。
 
 const DATA_VERSION = '2026-12-22';
-const DATA_UPDATED = '2026-12-22T12:00:00Z';   // 晚於每月報告時間 → 該報告的變動視為已更新
+const DATA_UPDATED = '2026-12-22T15:00:00Z';   // 晚於每月報告時間 → 該報告的變動視為已更新
 
 // 信用卡（foreignFeeSource：海外手續費的官方來源）
 const CARDS = [
@@ -18,7 +18,7 @@ const CATEGORIES = [
   { id: "daily", name: "日常購物", icon: "shopping-cart", country: "TW", merchants: [
     {"id":"tw-general-store","name":"一般實體商店","aliases":["一般消費","實體"],"defaultPaymentMethod":"physical"},
     {"id":"linepay-merchant","name":"LINE Pay","aliases":["linepay","line pay"],"defaultPaymentMethod":"line-pay"},
-    {"id":"pxmart","name":"全聯","aliases":["全聯福利中心","pxmart"],"defaultPaymentMethod":"physical"},
+    {"id":"pxmart","name":"全聯","aliases":["全聯福利中心","pxmart"],"defaultPaymentMethod":"pxpay"},
     {"id":"pxmart-plus","name":"大全聯","aliases":["大全聯"],"defaultPaymentMethod":"pxpay"},
     {"id":"seven-eleven","name":"7-ELEVEN","aliases":["711","7-11","統一超商","小七"],"defaultPaymentMethod":"taishin-pay"},
     {"id":"familymart","name":"全家","aliases":["全家便利商店","familymart"],"defaultPaymentMethod":"taishin-pay"},
