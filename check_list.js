@@ -48,7 +48,7 @@ function keysOfOffer(o) {
   const k = [];
   if (o.totalRate) k.push({ type: 'rate', what: `回饋率 ${o.totalRate}%`, re: rx.pct(o.totalRate) });
   if (o.endDate) k.push({ what: `到期日 ${o.endDate}`, re: rx.any(dateAlts(o.endDate)) });
-  [...new Set((o.merchantIds || []).map((id) => VIA[id] || id))].forEach((id) => { if (MERCHANT[id]) k.push({ type: 'merchant', what: `通路 ${MERCHANT[id][0]}`, re: rx.any(MERCHANT[id]) }); });
+  [...new Set((o.merchantIds || []).map((id, _, all) => (all.includes(VIA[id]) ? VIA[id] : id)))].forEach((id) => { if (MERCHANT[id]) k.push({ type: 'merchant', what: `通路 ${MERCHANT[id][0]}`, re: rx.any(MERCHANT[id]) }); });
   if (o.rewardCap && o.rewardCap.amount) k.push({ what: `上限 ${o.rewardCap.amount}`, re: rx.num(o.rewardCap.amount) });
   return k;
 }
