@@ -214,7 +214,8 @@ table.tiers tr.on td { font-weight: 700; color: var(--accent); }
 }
 @keyframes up { from { transform: translateY(40px); opacity: .5; } to { transform: none; opacity: 1; } }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; position: sticky; top: -10px; background: var(--bg); padding: 6px 0; z-index: 1; }
-.sheet-head b { font-size: 17px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-head .text-btn { flex: none; white-space: nowrap; }
+.sheet-head b { flex: 1; min-width: 0; font-size: 17px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast {
   position: fixed; left: 50%; z-index: 60; bottom: calc(env(safe-area-inset-bottom) + 84px);
   transform: translate(-50%, 16px); opacity: 0; pointer-events: none;

@@ -52,7 +52,7 @@ const CATEGORIES = [
     {"id":"claude","name":"Claude 訂閱","aliases":["anthropic","claude pro"],"country":"OTHER","defaultPaymentMethod":"online"},
   ] },
   { id: "transport", name: "交通", icon: "train-front", country: "TW", merchants: [
-    {"id":"taipei-metro","name":"台北捷運","aliases":["北捷","捷運","mrt"],"defaultPaymentMethod":"taishin-pay-qr"},
+    {"id":"taipei-metro","name":"台北捷運","aliases":["北捷","捷運","mrt"],"defaultPaymentMethod":"taishin-pay-qr","perTrip":true},
     {"id":"taipei-bus","name":"台北公車","aliases":["公車"],"defaultPaymentMethod":"easycard"},
     {"id":"thsr","name":"高鐵","aliases":["台灣高鐵","thsr"],"defaultPaymentMethod":"online"},
     {"id":"tra","name":"臺鐵","aliases":["台鐵","火車"],"defaultPaymentMethod":"online"},

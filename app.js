@@ -1,6 +1,6 @@
 // 刷哪張：個人信用卡回饋查詢（純 HTML/CSS/JS PWA）
 // 資料：data.js（預設）→ 使用者修改存 localStorage；計算：engine.js；畫面：本檔
-const VERSION = '1.9.1';
+const VERSION = '1.10.0';
 const STORAGE_KEY = 'ccr-v1';
 const BACKUP_KEY = 'ccr-last-backup';
 
@@ -198,6 +198,7 @@ function renderSearch() {
     let right, second = '';
     const main = r.best || (S().showRef ? r.refBest : null);
     const note = [
+      main && m.perTrip && minForReward(main.offer) ? `單趟 ${minForReward(main.offer)} 元以上才有回饋` : '',
       main && main.feeRate > 0 ? `扣 ${main.feeRate}% 手續費後約 ${fmtRate(main.netRate)}` : '',
       r.register ? `<b>${esc(r.register.card.shortName)} 登錄後 ${fmtRate(r.register.rate)}</b>` : '',
     ].filter(Boolean).join(' · ');
@@ -249,11 +250,14 @@ function merchantBody(r) {
   const lines = r.list.map((a) => {
     const ev = a.formal || a.reference;
     const o = ev.offer;
-    if (!o) return `<div class="cardline"><div class="cl-top">${cdot(a.card)}<span class="grow">${esc(a.card.shortName)}</span><span class="muted">資料不足</span></div></div>`;
+    if (!o) {
+      const w = whyNone(a.ineligible);
+      return `<div class="cardline"><div class="cl-top">${cdot(a.card)}<span class="grow">${esc(a.card.shortName)}</span><span class="muted">${w.label}</span></div><div class="cl-sub">${esc(w.text)}</div></div>`;
+    }
     const pay = payAdvice(o, r.merchant);
-    const sub = [esc(o.title), describeCap(o.rewardCap), o.endDate ? `到 ${shortDate(o.endDate)}` : ''].filter(Boolean).join(' · ') + (pay ? `<br>${esc(pay)}` : '')
+    const sub = [esc(o.title), describeCap(o.rewardCap), o.endDate ? `<span style="white-space:nowrap">到 ${fullDate(o.endDate)}</span>` : ''].filter(Boolean).join(' · ') + (pay ? `<br>${esc(pay)}` : '')
       + (ev.feeRate > 0 && ev.netRate !== null ? `<br>扣 ${ev.feeRate}% 海外手續費後約 ${fmtRate(ev.netRate)}` : '')
-      + (a.register ? `<br><b>登錄後 ${fmtRate(a.register.rate)}</b>：${esc(a.register.offer.title)} · ${describeCap(a.register.offer.rewardCap)}${a.register.offer.endDate ? ` · 到 ${shortDate(a.register.offer.endDate)}` : ''}；已登錄請到「設定」開啟 <a href="#" data-detail="${esc(a.register.offer.id)}">活動條件</a>` : '');
+      + (a.register ? `<br><b>登錄後 ${fmtRate(a.register.rate)}</b>：${esc(a.register.offer.title)} · ${describeCap(a.register.offer.rewardCap)}${a.register.offer.endDate ? ` · 到 ${fullDate(a.register.offer.endDate)}` : ''}；已登錄請到「設定」開啟 <a href="#" data-detail="${esc(a.register.offer.id)}">活動條件</a>` : '');
     const warn = [...ev.missing, ...(ev.hint ? [ev.hint] : [])].length ? `<br><span class="warn">${esc([...ev.missing, ...(ev.hint ? [ev.hint] : [])].join('、'))}</span>` : '';
     return `<div class="cardline">
       <div class="cl-top">${cdot(a.card)}<span class="grow">${esc(a.card.shortName)}</span>
@@ -346,10 +350,10 @@ function renderCalcOut() {
     out.innerHTML = `<div class="kpis">${kpi(formal ? r.best : r.refBest, '最佳')}${kpi(formal ? r.second : r.refSecond, '次佳')}</div>
       <div class="card">${r.results.map((x) => `<div class="calc-row">
         <div>${cdot(x.card)}<b>${esc(x.card.shortName)}</b> ${x.offer ? statusPill(x.offer) : ''} ${x.capHit ? '<span class="pill soon">已達上限</span>' : ''}
-          <div class="cl-sub">${esc(x.offer ? x.offer.title : '沒有適用的優惠資料')} · ${fmtRate(x.rate)}</div></div>
+          <div class="cl-sub">${x.offer ? `${esc(x.offer.title)} · ${fmtRate(x.rate)}` : esc(whyNone(x.ineligible).label)}</div></div>
         <div class="num"><div class="net ${x.formal ? 'rate ok' : ''}">${money(x.net, 1)}</div>
           <div class="cl-sub">回饋 ${money(x.reward, 1)}${x.fee ? ` − 手續費 ${money(x.fee, 1)}` : ''}</div></div>
-        ${x.missing.length || x.hint ? `<div style="grid-column:1/-1">${warnBox([...x.missing, ...(x.hint ? [x.hint] : [])])}</div>` : ''}
+        ${x.missing.length || x.hint ? `<div style="grid-column:1/-1">${warnBox([...(x.offer ? x.missing : [whyNone(x.ineligible).text]), ...(x.hint ? [x.hint] : [])])}</div>` : ''}
       </div>`).join('')}</div>`;
   } else if (calcMode === 'metro') {
     const r = metroCalc(calc.trips, calc.fare, offers(), S());
@@ -370,7 +374,7 @@ function renderCalcOut() {
   } else {
     const r = cpcCalc(calc.fuel, calc.price, offers(), S());
     const P = PROGRAMS.cpcJcard;
-    const rows = (list) => list.map((x) => `<div class="calc-row"><div>${cdot(x.card)}<b>${esc(x.card.shortName)}</b> ${x.offer ? statusPill(x.offer) : ''}<div class="cl-sub">${fmtRate(x.rate)}${x.precise ? '' : ' · 無法精確計算'}</div></div>
+    const rows = (list) => list.map((x) => `<div class="calc-row"><div>${cdot(x.card)}<b>${esc(x.card.shortName)}</b> ${x.offer ? statusPill(x.offer) : ''}<div class="cl-sub">${x.offer ? `${fmtRate(x.rate)}${x.precise ? '' : ' · 無法精確計算'}` : esc(whyNone(x.ineligible).text)}</div></div>
       <div class="num net">${money(x.reward, 1)}</div></div>`).join('');
     out.innerHTML = `<div class="kpis">
         <div class="kpi ${r.pathAPrecise ? 'hl' : 'ref'}"><div class="k">A 儲值捷利卡→餘額加油</div><div class="v">${money(r.pathA, 1)}</div>
@@ -402,7 +406,7 @@ $('#calcForm').addEventListener('click', (e) => {
 /* ================= 優惠資料（每月確認） ================= */
 let dataCard = 'all';
 let stFilter = 'all';
-const ST_FILTERS = [['all', '全部'], ['check', '待確認'], ['verified', '已驗證'], ['pending', '待驗證'], ['soon', '即將到期'], ['expired', '已過期'], ['invalid', '已失效']];
+const ST_FILTERS = [['all', '有效'], ['check', '待確認'], ['verified', '已驗證'], ['pending', '待驗證'], ['soon', '即將到期'], ['expired', '已過期'], ['invalid', '已失效']];
 
 /* ---------- 每月自動檢查報告（雲端排程每月 1 日寫到 GitHub 的 claude/weekly-report 分支） ---------- */
 const REPORT_URL = 'https://raw.githubusercontent.com/RoyChenSC/CreditCard/claude/weekly-report/report.json';
@@ -499,13 +503,17 @@ function renderData() {
   $('#cardSeg').innerHTML = [['all', '全部'], ...CARDS.map((c) => [c.id, c.shortName])]
     .map(([v, l]) => `<button data-card="${v}" class="${dataCard === v ? 'on' : ''}">${esc(l)}</button>`).join('');
   $('#stFilter').innerHTML = ST_FILTERS.map(([v, l]) => `<button class="chip sm ${stFilter === v ? 'on' : ''}" data-st="${v}">${l}</button>`).join('');
-  const list = offers().filter((o) => (dataCard === 'all' || o.cardId === dataCard) && (
-    stFilter === 'all' ? true : stFilter === 'check' ? needsCheck(o) : stFilter === 'soon' ? expiringSoon(o, S().soonDays) : effStatus(o) === stFilter));
+  const ofCard = offers().filter((o) => dataCard === 'all' || o.cardId === dataCard);
+  const gone = (o) => ['expired', 'invalid'].includes(effStatus(o));
+  const nGone = ofCard.filter(gone).length;   // 預設不列已過期／已失效，避免清單太長
+  const list = ofCard.filter((o) => (
+    stFilter === 'all' ? !gone(o) : stFilter === 'check' ? needsCheck(o) : stFilter === 'soon' ? expiringSoon(o, S().soonDays) : effStatus(o) === stFilter));
   $('#offerList').innerHTML = list.length ? `<div class="list">${list.map((o) => {
     const card = CARD[o.cardId];
-    const meta = [fmtRate(offerRate(o)), planName(o.cardId, o.planId), o.level ? `L${o.level}` : '', o.endDate ? `到 ${shortDate(o.endDate)}` : ''].filter(Boolean).join(' · ');
+    const meta = [fmtRate(offerRate(o)), planName(o.cardId, o.planId), o.level ? `L${o.level}` : '', o.endDate ? `到 ${fullDate(o.endDate)}` : ''].filter(Boolean).join(' · ');
     return `<button class="offer" data-detail="${esc(o.id)}">${cdot(card)}<span class="grow"><span class="t" style="display:block">${esc(o.title)}</span><span class="m">${esc(meta)}</span></span>${soonPill(o)}${statusPill(o)}</button>`;
   }).join('')}</div>` : '<div class="empty">沒有符合的優惠</div>';
+  if (stFilter === 'all' && nGone) $('#offerList').innerHTML += `<div class="hint">另有 ${nGone} 筆已過期或失效，點上方「已過期」「已失效」查看</div>`;
   renderWeekTip();
 }
 function confirmOk(id) {

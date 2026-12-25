@@ -52,8 +52,32 @@ function keysOfOffer(o) {
   if (o.rewardCap && o.rewardCap.amount) k.push({ what: `上限 ${o.rewardCap.amount}`, re: rx.num(o.rewardCap.amount) });
   return k;
 }
-function items() {
-  const list = D.DEFAULT_OFFERS.filter((o) => o.status === 'verified' && o.sourceUrl)
+/** 台北今天日期（雲端主機是 UTC） */
+const taipeiToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+const ended = (o, today) => !!o.endDate && o.endDate < today;
+/** 已到期、且 data.js 還沒有下一期（id 加 -20xx…）的項目：改查官方有沒有公告新期間 */
+function renewals(today = taipeiToday()) {
+  const all = D.DEFAULT_OFFERS.filter((o) => o.status === 'verified' && o.sourceUrl);
+  return all.filter((o) => ended(o, today) && !all.some((x) => x.id.startsWith(`${o.id}-20`) && !ended(x, today)))
+    .map((o) => ({ id: o.id, title: o.title, url: o.sourceUrl, endDate: o.endDate, rate: o.totalRate }));
+}
+/** 頁面中晚於 endDate 的日期（西元或民國），附前後文 */
+function laterDates(text, endDate) {
+  const out = [], seen = new Set();
+  for (const m of text.matchAll(/(?<!\d)(20\d\d|1[12]\d)[年/.-](\d{1,2})[月/.-](\d{1,2})(?!\d)/g)) {
+    const y = +m[1] < 1000 ? +m[1] + 1911 : +m[1];
+    if (+m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) continue;
+    const d = `${y}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    if (d <= endDate || seen.has(d)) continue;
+    seen.add(d);
+    out.push({ date: d, quote: text.slice(Math.max(0, m.index - 60), m.index + 60) });
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+/** 要比對的清單：已到期的不列（避免 1/1、7/1 換期時誤報找不到） */
+function items(today = taipeiToday()) {
+  const list = D.DEFAULT_OFFERS.filter((o) => o.status === 'verified' && o.sourceUrl && !ended(o, today))
     .map((o) => ({ id: o.id, title: o.title, url: o.sourceUrl, keys: keysOfOffer(o) }));
   const m = D.PROGRAMS.taipeiMetro, c = D.PROGRAMS.cpcJcard;
   if (m && m.status === 'verified') list.push({ id: 'prog:taipeiMetro', title: m.name, url: m.sourceUrl,
@@ -112,8 +136,10 @@ async function check(urls, outDir) {
   fs.mkdirSync(outDir, { recursive: true });
   const all = items();
   const byUrl = new Map();
-  all.forEach((it) => { if (!urls || urls.includes(it.url)) (byUrl.get(it.url) || byUrl.set(it.url, []).get(it.url)).push(it); });
-  const results = [], pages = [];
+  const want = (url) => { if (!urls || urls.includes(url)) return byUrl.get(url) || byUrl.set(url, []).get(url); return null; };
+  all.forEach((it) => { const l = want(it.url); if (l) l.push(it); });
+  const ren = renewals().filter((r) => want(r.url));
+  const results = [], pages = [], renewed = [];
   let n = 0;
   for (const [url, its] of byUrl) {
     const tag = `page${String(++n).padStart(2, '0')}`;
@@ -121,9 +147,11 @@ async function check(urls, outDir) {
     try { page = await fetchText(url, outDir, tag); pages.push({ url, raw: rawUrl(url), file: `${tag}.txt`, ok: true }); }
     catch (e) {
       pages.push({ url, raw: rawUrl(url), ok: false, error: e.message });
+      ren.filter((r) => r.url === url).forEach((r) => renewed.push({ ...r, fetched: false, laterDates: [] }));
       its.forEach((it) => results.push({ id: it.id, title: it.title, url, fetched: false, allFound: false, found: [], missing: it.keys.map((k) => k.what) }));
       continue;
     }
+    ren.filter((r) => r.url === url).forEach((r) => renewed.push({ ...r, file: `${tag}.txt`, fetched: true, laterDates: laterDates(page.text, r.endDate) }));
     its.forEach((it) => {
       const found = [], missing = [];
       const rate = it.keys.find((k) => k.type === 'rate');
@@ -152,7 +180,7 @@ async function check(urls, outDir) {
       results.push({ id: it.id, title: it.title, url, file: `${tag}.txt`, fetched: true, allFound: missing.length === 0, strong, suggestedEvidence, found, missing });
     });
   }
-  const out = { checkedAt: new Date().toISOString(), pages, results };
+  const out = { checkedAt: new Date().toISOString(), pages, results, renewals: renewed };
   fs.writeFileSync(path.join(outDir, 'result.json'), JSON.stringify(out, null, 2));
   const ok = results.filter((r) => r.allFound).length;
   const st = results.filter((r) => r.allFound && r.strong).length;
@@ -160,6 +188,7 @@ async function check(urls, outDir) {
   results.filter((r) => r.allFound && !r.strong).forEach((r) => console.log(`  ${r.id}：關鍵字都有，但店名附近沒有同樣回饋率，需人工找原文`));
   pages.filter((p) => !p.ok).forEach((p) => console.log(`  讀不到：${p.url}（${p.error}）`));
   results.filter((r) => !r.allFound && r.fetched).forEach((r) => console.log(`  ${r.id}：找不到 ${r.missing.join('、')}`));
+  renewed.forEach((r) => console.log(`  已到期待查新公告 ${r.id}（到 ${r.endDate}）：${!r.fetched ? '頁面讀不到' : r.laterDates.length ? `頁面有較晚的日期 ${r.laterDates.map((d) => d.date).join('、')}` : '頁面沒有較晚的日期'}`));
   console.log(`詳細結果：${path.join(outDir, 'result.json')}`);
   return out;
 }
@@ -171,4 +200,4 @@ if (require.main === module) {
   else if (cmd === 'list') items().forEach((it) => console.log(`${it.id}\t${it.keys.map((k) => k.what).join('、')}\t${it.url}`));
   else console.log('用法：node check_list.js run [資料夾] | recheck <sourceUrl> [資料夾] | list');
 }
-module.exports = { items, norm, dateAlts, rawUrl };
+module.exports = { items, renewals, laterDates, norm, dateAlts, rawUrl };

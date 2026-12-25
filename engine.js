@@ -153,6 +153,23 @@ function assess(card, offers, ctx, S) {
   };
 }
 
+/** 沒有適用優惠時的原因：付款方式不能用 → 已到期 → 差哪個條件；真的沒資料才寫資料不足 */
+function whyNone(ineligible) {
+  const off = ['已過期', '已失效', '活動尚未開始'];
+  const live = ineligible.filter((i) => !i.reasons.some((r) => off.includes(r)));
+  if (!live.length) {
+    const end = ineligible.filter((i) => i.reasons.includes('已過期') && i.offer.endDate).map((i) => i.offer.endDate).sort().pop();
+    return end ? { label: '已到期', text: `優惠到 ${end.replaceAll('-', '/')}，還沒有新的資料` } : { label: '資料不足', text: '沒有適用的優惠資料' };
+  }
+  const block = live.flatMap((i) => i.reasons).find((r) => r.includes('不能綁這張卡') || r.includes('不是刷卡'));
+  if (block) return { label: '不適用', text: block };
+  const x = [...live].sort((a, b) => a.reasons.length - b.reasons.length || (offerRate(b.offer) ?? -1) - (offerRate(a.offer) ?? -1))[0];
+  const r = offerRate(x.offer);
+  return { label: '不適用', text: x.reasons.join('、') + (r > 0 ? `（符合才有 ${fmtRate(r)}）` : '') };
+}
+/** 逐筆無條件捨去時，單筆至少要多少錢才拿得到 1 元回饋 */
+const minForReward = (o) => (o && o.rounding === 'floor' && offerRate(o) > 0 ? Math.ceil(100 / offerRate(o) - 1e-9) : null);
+
 /** 各卡是否設定該銀行帳戶自動扣繳卡費 */
 const autoDebitOf = (S, cardId) => !!(S.autoDebits || {})[cardId];
 const enabledCards = (S) => CARDS.filter((c) => S.enabled.includes(c.id));
@@ -313,7 +330,7 @@ function cpcCalc(amount, price, offers, S) {
   const a = Math.max(0, amount || 0);
   const run = (mid) => enabledCards(S).map((card) => {
     const x = assess(card, offers, { merchant: MERCHANT[mid], country: 'TW', payment: 'physical', registered: null }, S);
-    return calcEval(x.formal || x.reference, a, 'TW', S);
+    return { ...calcEval(x.formal || x.reference, a, 'TW', S), ineligible: x.ineligible };
   });
   const best = (list) => list.filter((r) => r.reward !== null).sort((p, q) => q.reward - p.reward)[0] || null;
   // 儲值只有官方明列「捷利卡儲值」的優惠才算確定；一般消費回饋是否涵蓋儲值未確認
