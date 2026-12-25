@@ -17,6 +17,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const STATUS = { verified: '已驗證', pending: '待驗證', expired: '已過期', invalid: '已失效', upcoming: '尚未開始' };
 const ROUNDING = { round: '逐筆四捨五入', floor: '逐筆無條件捨去', ceil: '逐筆無條件進位', none: '不逐筆取整', unknown: '取整規則未確認' };
 const PERIOD = { transaction: '每筆', month: '每月（每期帳單）', quarter: '每季', campaign: '活動期間', year: '每年' };
+const NEED_REG = '尚未登錄活動';
 const COUNTRY = { TW: '台灣', JP: '日本', AU: '澳洲', OTHER: '其他海外' };
 
 const CARD = Object.fromEntries(CARDS.map((c) => [c.id, c]));
@@ -107,7 +108,7 @@ function checkOffer(o, card, ctx, S) {
   if (o.conditions && o.conditions.requiresNoAutoDebit && autoDebitOf(S, card.id)) reasons.push('已設定自動扣繳，改適用 Level 2');
   if (o.requiresRegistration) {
     const reg = ctx.registered === null || ctx.registered === undefined ? S.registered.includes(o.id) : ctx.registered;
-    if (!reg) reasons.push('尚未登錄活動');
+    if (!reg) reasons.push(NEED_REG);
   }
   if (offerRate(o) === null) missing.push('回饋率資料不足');
   return { ok: reasons.length === 0, reasons, missing, switchTo };
@@ -160,10 +161,28 @@ const enabledCards = (S) => CARDS.filter((c) => S.enabled.includes(c.id));
 function rankMerchant(m, offers, S, opt = {}) {
   const ctx = { merchant: m, country: opt.country || m.country, payment: opt.payment || null, registered: opt.registered ?? null, today: opt.today };
   const list = enabledCards(S).map((c) => assess(c, offers, ctx, S));
-  const byRate = (a, b) => (b.rate ?? -1) - (a.rate ?? -1);
+  // 海外比「扣手續費後」的回饋率（國內手續費 0，結果不變）；同分再比名目回饋率
+  list.forEach((a) => [a.formal, a.reference].forEach((e) => { if (e) Object.assign(e, netOf(e.card, e.offer, ctx.country, S)); }));
+  const byRate = (a, b) => (b.netRate ?? -99) - (a.netRate ?? -99) || b.rate - a.rate;
   const formal = list.filter((a) => a.formal).map((a) => a.formal).sort(byRate);
   const ref = list.map((a) => a.reference).filter((e) => e.rate !== null).sort(byRate);
-  return { merchant: m, list, best: formal[0] || null, second: formal[1] || null, refBest: ref[0] || null, refSecond: ref[1] || null };
+  // 只差「登錄」就能拿到更高回饋的已驗證活動（不影響正式推薦，只提示）
+  list.forEach((a) => {
+    const cur = (a.formal || a.reference).rate ?? -1;
+    const x = a.ineligible.filter((i) => i.reasons.length === 1 && i.reasons[0] === NEED_REG && effStatus(i.offer, opt.today) === 'verified' && !isStale(i.offer, S, opt.today) && offerRate(i.offer) > cur)
+      .sort((p, q) => offerRate(q.offer) - offerRate(p.offer))[0];
+    a.register = x ? { card: a.card, offer: x.offer, rate: offerRate(x.offer), ...netOf(a.card, x.offer, ctx.country, S) } : null;
+  });
+  const best = formal[0] || null;
+  const register = list.map((a) => a.register).filter((e) => e && (!best || e.netRate > best.netRate)).sort(byRate)[0] || null;
+  return { merchant: m, list, best, second: formal[1] || null, refBest: ref[0] || null, refSecond: ref[1] || null, register };
+}
+
+/** 海外手續費率與扣掉手續費後的回饋率 */
+function netOf(card, offer, country, S) {
+  const rate = offer ? offerRate(offer) : null;
+  const fee = !offer || offer.waivesForeignFee ? 0 : feeRate(card, country, S);
+  return { feeRate: fee, netRate: rate === null ? null : round2(rate - fee) };
 }
 
 /** 海外交易手續費率（雙幣卡日本消費用日圓帳戶的設定） */
@@ -231,7 +250,7 @@ function calcEval(ev, amount, country, S) {
 
 /** 試算所有卡：每張卡逐一計算所有符合的優惠，取實際淨回饋最高者（不只看名目回饋率） */
 function calcAll(m, amount, offers, S, opt) {
-  const ctx = { merchant: m, country: opt.country, payment: opt.payment, registered: opt.registered ?? null };
+  const ctx = { merchant: m, country: opt.country, payment: opt.payment, registered: opt.registered ?? null, today: opt.today };
   const byNet = (a, b) => (b.net ?? -Infinity) - (a.net ?? -Infinity);
   const results = enabledCards(S).map((card) => {
     const a = assess(card, offers, ctx, S);

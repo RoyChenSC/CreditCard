@@ -1,6 +1,6 @@
 // 刷哪張：個人信用卡回饋查詢（純 HTML/CSS/JS PWA）
 // 資料：data.js（預設）→ 使用者修改存 localStorage；計算：engine.js；畫面：本檔
-const VERSION = '1.8.2';
+const VERSION = '1.9.0';
 const STORAGE_KEY = 'ccr-v1';
 const BACKUP_KEY = 'ccr-last-backup';
 
@@ -182,16 +182,31 @@ function renderSearch() {
   renderPlans();
   $('#cats').innerHTML = [{ id: 'all', name: '全部' }, ...CATEGORIES]
     .map((c) => `<button class="chip ${cat === c.id ? 'on' : ''}" data-cat="${c.id}">${esc(c.name)}</button>`).join('');
-  const q = query.trim().toLowerCase();
-  const list = MERCHANTS.filter((m) => (cat === 'all' || m.categoryId === cat)
-    && (!q || [m.name, m.categoryName, ...(m.aliases || [])].some((s) => s.toLowerCase().includes(q))));
-  if (!list.length) { $('#results').innerHTML = '<div class="empty">找不到這家商店</div>'; return; }
-  $('#results').innerHTML = list.map((m) => {
+  const norm = (s) => s.toLowerCase().replace(/\s+/g, '');
+  const q = norm(query);
+  const hit = MERCHANTS.filter((m) => !q || [m.name, m.categoryName, ...(m.aliases || [])].some((s) => norm(s).includes(q)));
+  let list = hit.filter((m) => cat === 'all' || m.categoryId === cat);
+  if (!list.length) list = hit;   // 這個分類沒有 → 改列其他分類找到的
+  let head = '';
+  if (!list.length) {
+    // 沒收錄：列一般商店／餐廳當參考，並寫明沒查證過這家店
+    head = `<div class="empty">沒有收錄「${esc(query.trim())}」，這家店沒有查證過。<br>實體店可先參考下面的一般消費；網購、訂閱不適用。</div>`;
+    list = ['tw-general-store', 'tw-restaurant'].map((id) => MERCHANT[id]);
+  }
+  $('#results').innerHTML = head + list.map((m) => {
     const r = rankMerchant(m, offers(), S());
     let right, second = '';
-    if (r.best) {
+    const main = r.best || (S().showRef ? r.refBest : null);
+    const note = [
+      main && main.feeRate > 0 ? `扣 ${main.feeRate}% 手續費後約 ${fmtRate(main.netRate)}` : '',
+      r.register ? `<b>${esc(r.register.card.shortName)} 登錄後 ${fmtRate(r.register.rate)}</b>` : '',
+    ].filter(Boolean).join(' · ');
+    if (r.best && r.best.rate === 0) {
+      right = '<span class="muted">沒有回饋</span>';
+      if (S().showRef && r.refBest && r.refBest.rate > 0) second = `參考 ${esc(r.refBest.card.shortName)} ${fmtRate(r.refBest.rate)}（待驗證）`;
+    } else if (r.best) {
       right = `${bestHtml(r.best)}${rateHtml(r.best, true)}`;
-      if (r.second) second = `次佳 ${esc(r.second.card.shortName)} ${fmtRate(r.second.rate)}`;
+      if (r.second && r.second.rate > 0) second = `次佳 ${esc(r.second.card.shortName)} ${fmtRate(r.second.rate)}`;
       if (r.best.switchTo) second = `需切到「${esc(r.best.switchTo)}」` + (second ? ` · ${second}` : '');
     } else if (S().showRef && r.refBest) {
       right = `<span class="muted">參考 </span>${esc(r.refBest.card.shortName)}${rateHtml(r.refBest, false)}`;
@@ -205,6 +220,7 @@ function renderSearch() {
       <button class="res-head" data-m="${m.id}" aria-expanded="${open}">
         <span class="res-name">${esc(m.name)}</span><span class="res-best">${right}</span>
         <span class="res-cat">${esc(m.categoryName)}</span><span class="res-second">${second}</span>
+        ${note ? `<span class="res-note">${note}</span>` : ''}
       </button>
       ${open ? `<div class="res-body">${merchantBody(r)}</div>` : ''}
     </div>`;
@@ -235,7 +251,9 @@ function merchantBody(r) {
     const o = ev.offer;
     if (!o) return `<div class="cardline"><div class="cl-top">${cdot(a.card)}<span class="grow">${esc(a.card.shortName)}</span><span class="muted">資料不足</span></div></div>`;
     const pay = payAdvice(o, r.merchant);
-    const sub = [esc(o.title), describeCap(o.rewardCap), o.endDate ? `到 ${shortDate(o.endDate)}` : ''].filter(Boolean).join(' · ') + (pay ? `<br>${esc(pay)}` : '');
+    const sub = [esc(o.title), describeCap(o.rewardCap), o.endDate ? `到 ${shortDate(o.endDate)}` : ''].filter(Boolean).join(' · ') + (pay ? `<br>${esc(pay)}` : '')
+      + (ev.feeRate > 0 && ev.netRate !== null ? `<br>扣 ${ev.feeRate}% 海外手續費後約 ${fmtRate(ev.netRate)}` : '')
+      + (a.register ? `<br><b>登錄後 ${fmtRate(a.register.rate)}</b>：${esc(a.register.offer.title)} · ${describeCap(a.register.offer.rewardCap)}${a.register.offer.endDate ? ` · 到 ${shortDate(a.register.offer.endDate)}` : ''}；已登錄請到「設定」開啟 <a href="#" data-detail="${esc(a.register.offer.id)}">活動條件</a>` : '');
     const warn = [...ev.missing, ...(ev.hint ? [ev.hint] : [])].length ? `<br><span class="warn">${esc([...ev.missing, ...(ev.hint ? [ev.hint] : [])].join('、'))}</span>` : '';
     return `<div class="cardline">
       <div class="cl-top">${cdot(a.card)}<span class="grow">${esc(a.card.shortName)}</span>
