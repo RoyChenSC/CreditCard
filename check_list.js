@@ -57,8 +57,9 @@ const taipeiToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(
 const ended = (o, today) => !!o.endDate && o.endDate < today;
 /** 已到期、且 data.js 還沒有下一期（id 加 -20xx…）的項目：改查官方有沒有公告新期間 */
 function renewals(today = taipeiToday()) {
+  const base = (o) => o.id.replace(/-20\d\d[a-z]\d$/, ''); // 去掉期別（-2027h1、-2027q1），同一優惠的不同期視為同一筆
   const all = D.DEFAULT_OFFERS.filter((o) => o.status === 'verified' && o.sourceUrl);
-  return all.filter((o) => ended(o, today) && !all.some((x) => x.id.startsWith(`${o.id}-20`) && !ended(x, today)))
+  return all.filter((o) => ended(o, today) && !all.some((x) => x !== o && base(x) === base(o) && !ended(x, today)))
     .map((o) => ({ id: o.id, title: o.title, url: o.sourceUrl, endDate: o.endDate, rate: o.totalRate }));
 }
 /** 頁面中晚於 endDate 的日期（西元或民國），附前後文 */

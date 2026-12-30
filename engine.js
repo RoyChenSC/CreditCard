@@ -153,6 +153,15 @@ function assess(card, offers, ctx, S) {
   };
 }
 
+/** 國內實體店：改用 LINE Pay／台新Pay 會不會更高（只列正式推薦；known＝官方頁寫明這家可用） */
+function payHints(r, offers, S, opt = {}) {
+  const m = r.merchant;
+  if (m.defaultPaymentMethod !== 'physical' || m.country !== 'TW' || !r.best) return [];
+  return ['line-pay', 'taishin-pay'].map((payment) => {
+    const b = rankMerchant(m, offers, S, { ...opt, payment }).best;
+    return b && b.rate > r.best.rate ? { payment, card: b.card, rate: b.rate, gain: round2(b.rate - r.best.rate), switchTo: b.switchTo, known: (m.accepts || []).includes(payment) } : null;
+  }).filter(Boolean);
+}
 /** 沒有適用優惠時的原因：付款方式不能用 → 已到期 → 差哪個條件；真的沒資料才寫資料不足 */
 function whyNone(ineligible) {
   const off = ['已過期', '已失效', '活動尚未開始'];

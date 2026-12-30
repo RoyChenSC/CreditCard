@@ -36,6 +36,7 @@
 5. **已到期、還沒有下一期資料的優惠**（`result.json` 的 `renewals`；已到期的優惠不會出現在 `results`，也不要放進 `confirmedIds`）：
    - 看 `laterDates`（程式在官方頁找到、比到期日晚的日期與前後文），並打開 `pageNN.txt` 確認那個日期是不是**同一個優惠**的新期間；登錄截止、回饋入帳日、別的活動日期都不算。
    - 官方已公告新期間 → 依第 3 點重讀後放進 `changes`：`offerId` 填原 id、`field` 寫「新期間」、`old` 寫原到期日與回饋率、`new` 寫新期間與回饋率（回饋率、通路、上限有變也寫在 note）、`evidence` 附官方原文。
+   - 台新 Richart 的新期間可能先寫在卡片頁（https://www.taishinbank.com.tw/TSB/personal/credit/intro/overview/future/ab46dfa7-5d88-11f1-b50f-0050568c09e3 ），`mkp.taishinbank.com.tw` 活動頁較晚更新；兩頁都要看。
    - 沒有新公告 → 不列為變動，在 summary 寫「尚未公告新期間：…」列出優惠名稱。
 6. 每張卡用 WebSearch 搜一次（限官方網域），看有沒有新的權益方案或活動（例如 2027 年新權益）。有的話讀官方頁面取得原文後放進 `changes`，field 寫「新方案／新活動」。
 7. 不可以猜測。官方頁面沒寫清楚的，不要當成變動，也不要當成確認，寫進 summary 說明。

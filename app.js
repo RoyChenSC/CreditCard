@@ -1,6 +1,6 @@
 // 刷哪張：個人信用卡回饋查詢（純 HTML/CSS/JS PWA）
 // 資料：data.js（預設）→ 使用者修改存 localStorage；計算：engine.js；畫面：本檔
-const VERSION = '1.10.3';
+const VERSION = '1.11.0';
 const STORAGE_KEY = 'ccr-v1';
 const BACKUP_KEY = 'ccr-last-backup';
 
@@ -184,23 +184,27 @@ function renderSearch() {
     .map((c) => `<button class="chip ${cat === c.id ? 'on' : ''}" data-cat="${c.id}">${esc(c.name)}</button>`).join('');
   const norm = (s) => s.toLowerCase().replace(/\s+/g, '');
   const q = norm(query);
-  const hit = MERCHANTS.filter((m) => !q || [m.name, m.categoryName, ...(m.aliases || [])].some((s) => norm(s).includes(q)));
+  const hit = MERCHANTS.filter((m) => !q || [m.name, m.categoryName, ...(m.aliases || []), ...(m.tags || [])].some((s) => norm(s).includes(q)));
   let list = hit.filter((m) => cat === 'all' || m.categoryId === cat);
   if (!list.length) list = hit;   // 這個分類沒有 → 改列其他分類找到的
   let head = '';
   if (!list.length) {
     // 沒收錄：列一般商店／餐廳當參考，並寫明沒查證過這家店
-    head = `<div class="empty">沒有收錄「${esc(query.trim())}」，這家店沒有查證過。<br>實體店可先參考下面的一般消費；網購、訂閱不適用。</div>`;
-    list = ['tw-general-store', 'tw-restaurant'].map((id) => MERCHANT[id]);
+    head = `<div class="empty">沒有收錄「${esc(query.trim())}」，這家店沒有查證過。<br>實體店可先參考下面的一般消費，店家收 LINE Pay 時看「LINE Pay」；網購、訂閱不適用。</div>`;
+    list = ['tw-general-store', 'tw-restaurant', 'linepay-merchant'].map((id) => MERCHANT[id]);
   }
   $('#results').innerHTML = head + list.map((m) => {
     const r = rankMerchant(m, offers(), S());
     let right, second = '';
     const main = r.best || (S().showRef ? r.refBest : null);
+    const hints = payHints(r, offers(), S());
+    const top = hints.filter((h) => h.known || h.gain >= 1);   // 列表只提示差很多或確定能用的，其餘展開才看得到
     const note = [
+      main && main.offer.tip ? esc(main.offer.tip) : '',
       main && m.perTrip && minForReward(main.offer) ? `單趟 ${minForReward(main.offer)} 元以上才有回饋` : '',
       main && main.feeRate > 0 ? `扣 ${main.feeRate}% 手續費後約 ${fmtRate(main.netRate)}` : '',
       r.register ? `<b>${esc(r.register.card.shortName)} 登錄後 ${fmtRate(r.register.rate)}</b>` : '',
+      top.length ? payHintText(top) : '',
     ].filter(Boolean).join(' · ');
     if (r.best && r.best.rate === 0) {
       right = '<span class="muted">沒有回饋</span>';
@@ -223,7 +227,7 @@ function renderSearch() {
         <span class="res-cat">${esc(m.categoryName)}</span><span class="res-second">${second}</span>
         ${note ? `<span class="res-note">${note}</span>` : ''}
       </button>
-      ${open ? `<div class="res-body">${merchantBody(r)}</div>` : ''}
+      ${open ? `<div class="res-body">${merchantBody(r, hints)}</div>` : ''}
     </div>`;
   }).join('');
 }
@@ -246,7 +250,9 @@ function payAdvice(o, m) {
   const s = names.join('、').replace('Apple Pay、Google Pay', 'Apple／Google Pay');
   return `付款：${s.replace(/、(?=[^、]*$)/, '或 ')}`;
 }
-function merchantBody(r) {
+/** 例：店家若收 LINE Pay：Richart 2.3%、台新 Pay：Richart 3.8% */
+const payHintText = (hs) => (hs.every((h) => h.known) ? '改用 ' : '店家若收 ') + hs.map((h) => `${esc(payName(h.payment))}：${esc(h.card.shortName)} <b>${fmtRate(h.rate)}</b>`).join('、');
+function merchantBody(r, hints = []) {
   const lines = r.list.map((a) => {
     const ev = a.formal || a.reference;
     const o = ev.offer;
@@ -267,7 +273,8 @@ function merchantBody(r) {
         ${a.ineligible.length ? `<span class="muted">另 ${a.ineligible.length} 筆不適用</span>` : ''}</div>
     </div>`;
   }).join('');
-  return lines + `<div class="linkrow" style="margin-top:10px"><button class="btn ghost" data-calc="${r.merchant.id}">試算這家</button></div>`;
+  const h = hints.length ? `<div class="cardline cl-sub">${payHintText(hints)}${hints[0].switchTo ? `（切到 ${esc(hints[0].switchTo)}）` : ''}</div>` : '';
+  return lines + h + `<div class="linkrow" style="margin-top:10px"><button class="btn ghost" data-calc="${r.merchant.id}">試算這家</button></div>`;
 }
 
 $('#q').addEventListener('input', (e) => { query = e.target.value; openMerchant = null; renderSearch(); });
