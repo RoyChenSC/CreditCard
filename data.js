@@ -2,8 +2,8 @@
 // 2026-11-23 已逐筆對照官方頁面：status 'verified' 都附官方網址（sourceUrl）與確認日期（lastVerified）。
 // 官方未寫明的項目一律 'pending' 或回饋率 null（顯示「資料不足」，不當 0%）；totalRate 0 代表官方明列不回饋。
 
-const DATA_VERSION = '2026-12-25';
-const DATA_UPDATED = '2026-12-25T08:00:00Z';   // 晚於每月報告時間 → 該報告的變動視為已更新
+const DATA_VERSION = '2026-12-30';
+const DATA_UPDATED = '2026-12-30T03:30:00Z';   // 晚於每月報告時間 → 該報告的變動視為已更新
 
 // 信用卡（foreignFeeSource：海外手續費的官方來源）
 const CARDS = [
@@ -48,6 +48,7 @@ const CATEGORIES = [
     {"id":"momo","name":"momo","aliases":["momo購物","富邦momo"],"defaultPaymentMethod":"online"},
     {"id":"pchome","name":"PChome","aliases":["pchome 24h"],"defaultPaymentMethod":"online"},
     {"id":"coupang","name":"酷澎","aliases":["coupang","酷澎購物","Coupang酷澎"],"defaultPaymentMethod":"online"},
+    {"id":"durex","name":"杜蕾斯官方旗艦店","aliases":["durex","杜蕾斯","保險套","durex-store"],"defaultPaymentMethod":"line-pay"},
     {"id":"chatgpt","name":"ChatGPT 訂閱","aliases":["openai","chatgpt plus"],"country":"OTHER","defaultPaymentMethod":"online"},
     {"id":"claude","name":"Claude 訂閱","aliases":["anthropic","claude pro"],"country":"OTHER","defaultPaymentMethod":"online"},
   ] },
