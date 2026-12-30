@@ -53,6 +53,8 @@ main {
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px 4px; scrollbar-width: none; }
 .chips.scroll::-webkit-scrollbar { display: none; }
+/* 滑鼠無法左右滑 → 電腦上改成換行，全部顯示 */
+@media (hover: hover) and (pointer: fine) { .chips.scroll { flex-wrap: wrap; overflow-x: visible; } }
 .chip { flex: none; padding: 7px 14px; border-radius: 999px; background: var(--surface-2); font-size: 14px; transition: background .15s, transform .15s; white-space: nowrap; }
 .chip.sm { padding: 5px 10px; font-size: 13px; }
 .chip:active { transform: scale(.95); }
