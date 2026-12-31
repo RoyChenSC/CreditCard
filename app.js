@@ -1,6 +1,6 @@
 // 刷哪張：個人信用卡回饋查詢（純 HTML/CSS/JS PWA）
 // 資料：data.js（預設）→ 使用者修改存 localStorage；計算：engine.js；畫面：本檔
-const VERSION = '1.11.0';
+const VERSION = '1.12.0';
 const STORAGE_KEY = 'ccr-v1';
 const BACKUP_KEY = 'ccr-last-backup';
 
@@ -201,6 +201,7 @@ function renderSearch() {
     const top = hints.filter((h) => h.known || h.gain >= 1);   // 列表只提示差很多或確定能用的，其餘展開才看得到
     const note = [
       main && main.offer.tip ? esc(main.offer.tip) : '',
+      main && m.tip ? esc(m.tip) : '',
       main && m.perTrip && minForReward(main.offer) ? `單趟 ${minForReward(main.offer)} 元以上才有回饋` : '',
       main && main.feeRate > 0 ? `扣 ${main.feeRate}% 手續費後約 ${fmtRate(main.netRate)}` : '',
       r.register ? `<b>${esc(r.register.card.shortName)} 登錄後 ${fmtRate(r.register.rate)}</b>` : '',
